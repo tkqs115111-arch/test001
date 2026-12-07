@@ -55,7 +55,7 @@ function submitOrder(order) {
     const drinkName = cleanText_(item.name, 80);
     const sugar = cleanText_(item.sugar, 20);
     const ice = cleanText_(item.ice, 20);
-    const qty = Math.max(1, Math.min(30, Number(item.qty) || 1));
+    const qty = Math.max(1, Math.min(30, Math.floor(Number(item.qty) || 1)));
     const unitPrice = Math.max(0, Math.min(5000, Math.round(Number(item.unitPrice) || 0)));
     const toppings = Array.isArray(item.toppings)
       ? item.toppings.map(function (topping) { return cleanText_(topping.name, 30); }).filter(Boolean)
@@ -92,7 +92,7 @@ function listOrders() {
     if (!name || !drink) return;
     const id = String(row[5] || ('legacy-' + index));
     if (!grouped[id]) {
-      grouped[id] = { id: id, name: name, count: 0, total: 0, items: [], at: row[6] || '' };
+      grouped[id] = { id: id, name: name, count: 0, total: 0, items: [], at: row[6] instanceof Date ? row[6].toISOString() : String(row[6] || '') };
     }
     const order = grouped[id];
     order.count += 1;
