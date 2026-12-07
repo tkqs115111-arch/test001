@@ -1,26 +1,32 @@
 # 辦公室一起訂
 
-訂飲料頁面以 Google 試算表作為訂單資料庫，透過綁定試算表的 Google Apps Script 提供登入與讀寫服務。飲料可逐杯調整甜度、冰塊，並從原菜單的加料區複選配料。
+飲料訂餐頁面使用 Supabase Auth 和 Postgres。一般用戶輸入姓名後以匿名帳戶登入；管理者使用 Email／密碼登入。一般用戶可查看團體杯數與總金額；只有管理者可查看每位訂購人的飲料明細及清除訂單。
 
-## 將網站連到你的試算表
+## 設定 Supabase
 
-你提供的試算表 ID：`1JFgW-gC-VQ0KIVOMamAgH73CkUUM9iaAHFOCOpnFScg`
+1. 在 [Supabase](https://supabase.com/) 建立專案。
+2. 開啟 **SQL Editor**，執行 [`supabase_setup.sql`](supabase_setup.sql)。這會建立 `profiles`、`orders`、RLS 權限與只回傳杯數／金額的統計函式。
+3. 到 **Authentication → Sign In / Providers** 啟用 **Anonymous sign-ins**。
+4. 到 **Authentication → Users** 建立管理者 Email／密碼帳戶，接著在 SQL Editor 指派管理者角色。將 Email 和顯示名稱換成實際資料：
 
-1. 在試算表選 **擴充功能 → Apps Script**。
-2. 將 Apps Script 編輯器的 `Code.gs` 內容換成此 repository 的 `Code.gs`。
-3. 新增 HTML 檔案並命名為 `index`，將此 repository 的 `index.html` 全文貼入。
-4. 在 Apps Script 專案設定的 **指令碼屬性**新增：
-   - `SPREADSHEET_ID` = `1JFgW-gC-VQ0KIVOMamAgH73CkUUM9iaAHFOCOpnFScg`
-   - `MANAGER_EMAIL` = 管理者登入 Email
-   - `MANAGER_PASSWORD` = 管理者登入密碼
-5. 回到編輯器，選擇並執行 `setupOrdersSheet`。首次執行會要求授權；完成後，試算表會新增 `訂單紀錄` 工作表。每杯飲料一列，前五欄依序是「訂購人姓名、飲料品種、甜度、冰塊、金額」，另附訂單編號及時間欄供彙總使用。
-6. 選 **部署 → 新增部署 → 網頁應用程式**，執行身分選「我」，存取權依你的 Google Workspace 政策選擇。若要讓沒有 Google 帳號的使用者也能以姓名下單，需選「所有人」；這代表任何取得網址的人都能進入一般用戶下單頁。
-7. 將部署產生的網址提供給訂購者。程式碼放 GitHub 供版本管理；實際執行的網頁由 Apps Script 提供，因為它需要以試算表授權讀寫資料。
+   ```sql
+   insert into public.profiles (id, display_name, role)
+   select id, '管理者姓名', 'manager'
+   from auth.users
+   where email = 'manager@example.com'
+   on conflict (id) do update
+   set display_name = excluded.display_name, role = 'manager';
+   ```
 
-## 帳戶與權限
+5. 到 **Project Settings → API Keys** 複製 Project URL 和 publishable key（舊專案可用 anon key），填入 `index.html` 的 `SUPABASE_URL`、`SUPABASE_ANON_KEY`。前端只放公開 key，**不要放 service_role 或 secret key**。
 
-- 一般用戶：輸入姓名即可登入與下單。這是簡易識別方式，不會驗證姓名真偽。
-- 管理者：使用指令碼屬性中的管理者 Email 與密碼登入；只有管理者能清空訂單。管理者登入 token 由 Apps Script 暫存，六小時後失效。
-- 訂單資料集中存放在試算表。訂購者可查看團體訂單，頁面每 15 秒更新一次。
+## 發佈網站
 
-若網址只允許公司內部人員使用，請限制 Apps Script 網頁應用程式的存取範圍到公司網域；這時一般用戶需使用公司的 Google 帳號開啟。
+將檔案推送到 GitHub 後，在 repository **Settings → Pages** 選擇 `main` branch 和 `/ (root)` 作為發佈來源。程式推送到 GitHub Pages 後，其他人可從網站網址開啟訂餐頁。
+
+## 權限與登入說明
+
+- 一般用戶只輸入姓名。Supabase 會建立匿名使用者；姓名只是顯示名稱，不能驗證真實身分。若登出或清除瀏覽器資料，匿名帳戶就無法找回。
+- 管理者帳戶使用 Email／密碼，並由 `profiles.role = 'manager'` 授權。只在登入 UI 顯示管理者按鈕不會授予權限，資料庫 RLS 才是權限判斷依據。
+- 一般用戶只能讀取團體統計與自己的資料列，管理者才能讀取所有訂單姓名和明細。統計函式不回傳個人資料。
+- 若網站網址公開，任何取得網址的人都能以任意姓名建立一般用戶帳戶並下單。要限制公司內部人員，需改用公司帳號登入或另加網站存取閘門。
